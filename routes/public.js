@@ -87,6 +87,7 @@ router.get("/", async (req, res) => {
   }
   // Qui a déjà accès aux événements « avec le lien » (organisateur, ou lien déjà ouvert) : carte en clair.
   const opened = new Set(viewer ? (await listHistoryIds(viewer.id).catch(() => [])).map(Number) : []);
+  const admin = viewer ? await isAdmin(viewer).catch(() => false) : false;
   res.json(await Promise.all(events.map(async (e) => {
     const { invite, inviteStyle, description, ...card } = publicView(e);
     // Privé : la carte montre la photo, la date et le nom (« Mariage de Léa & Tom »), mais ni l'adresse
@@ -96,7 +97,8 @@ router.get("/", async (req, res) => {
     // Flou = pas d'accès : quiconque peut ouvrir l'événement (code déjà saisi, admin…) le voit en clair, et inversement.
     if (e.visibility === "private") return { ...card, ...(!(String(e.organizerId) === String(viewer?.id) || opened.has(Number(e.id)) || await hasAccess(req, e).catch(() => false)) && { cover: blurredCover(e) }), city, time: "", location: "", cameras: [], viewers: 0 };
     // Non répertorié : affiché comme un privé, et sans son lien (seul le lien reçu par SMS / WhatsApp y donne accès).
-    if (e.visibility === "unlisted" && (String(e.organizerId) === String(viewer?.id) || opened.has(Number(e.id)))) card.visibility = "unlisted";
+    // Administration : accès à tout (comme pour les privés), lien compris.
+    if (e.visibility === "unlisted" && (String(e.organizerId) === String(viewer?.id) || opened.has(Number(e.id)) || admin)) card.visibility = "unlisted";
     else if (e.visibility === "unlisted") {
       const { slug, ...rest } = card;
       return { ...rest, slug: null, ref: String(e.id), visibility: "unlisted", city, time: "", location: "", cameras: [], viewers: 0 };
