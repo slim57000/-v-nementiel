@@ -57,7 +57,7 @@
       if ($("#q").value.trim()) show();
     }).catch(() => {});
     let events = [], filter = "all";
-    try { events = await api("/api/public?limit=50"); }
+    try { events = await api("/api/public?limit=300"); }
     catch (err) { $("#empty").textContent = "Chargement impossible : " + err.message; }
 
     // Recherche sans tenir compte des accents ni des majuscules.
@@ -72,7 +72,7 @@
       const list = pool.filter((e) => {
         if (filter === "live" && !isLiveNow(e)) return false;
         if (filter !== "all" && filter !== "live" && e.type !== filter) return false;
-        const hay = norm(`${e.name} ${e.location} ${EVENT_TYPES[e.type]?.label}`);
+        const hay = norm(`${e.name} ${e.location || ""} ${e.city || ""} ${EVENT_TYPES[e.type]?.label}`);
         return words.every((w) => hay.includes(w));
       });
       // Sans recherche : 24 événements au plus. Compteur d'affichage qui monte doucement (1 000 → 1 500).

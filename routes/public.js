@@ -76,7 +76,7 @@ async function buildList(limit) {
 const COUNTRIES = /^(france|belgique|belgium|suisse|switzerland|uk|united kingdom|england|ireland|deutschland|germany|österreich|austria|españa|spain|italia|italy|portugal|nederland|netherlands|usa|united states|canada|maroc|morocco|algérie|algeria|tunisie|tunisia|sénégal|senegal|türkiye|turkey)$/i;
 router.get("/", async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
-  const limit = Math.min(Number(req.query.limit) || 12, 50);
+  const limit = Math.min(Number(req.query.limit) || 12, 300); // 300 : recherche par ville / nom sur Découvrir
   // Liste et personne connectée lues en même temps.
   let events, viewer;
   try {
