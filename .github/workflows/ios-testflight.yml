@@ -51,6 +51,7 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography
           python3 asc_signing.py capabilities
+          python3 asc_signing.py prune-dev
 
       - name: Compiler (Flutter)
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=GOOGLE_IOS_CLIENT_ID=$GOOGLE_IOS_CLIENT_ID

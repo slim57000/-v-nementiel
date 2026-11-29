@@ -112,4 +112,13 @@ def cleanup():
     # quand la limite Apple est atteinte. Seuls les anciens profils CI sont supprimés.
     print("Certificat conservé (vérification Apple en cours).")
 
-{"setup": setup, "cleanup": cleanup, "capabilities": capabilities}[sys.argv[1]]()
+def prune_dev():
+    """Certificats de développement : Xcode en crée un à chaque compilation sur le Mac (jetable) de GitHub,
+    jusqu'à la limite Apple (« maximum number of certificates »). On supprime les anciens avant l'archivage.
+    Les certificats de distribution (App Store) ne sont jamais touchés."""
+    for t in ("DEVELOPMENT", "IOS_DEVELOPMENT"):
+        for c in api("GET", f"/certificates?filter[certificateType]={t}&limit=50").get("data", []):
+            api("DELETE", f"/certificates/{c['id']}", allow=(404, 409))
+            print(f"Certificat de développement supprimé : {c['attributes'].get('displayName') or c['attributes'].get('name')}")
+
+{"setup": setup, "cleanup": cleanup, "capabilities": capabilities, "prune-dev": prune_dev}[sys.argv[1]]()
