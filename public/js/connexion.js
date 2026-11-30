@@ -7,7 +7,8 @@ import { googleSignIn } from "./google-app.js";
 
 // Page de retour après connexion (chemin interne uniquement).
 const next = new URLSearchParams(location.search).get("next");
-const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+// Chemin interne uniquement : « //site », « /\site » ou un espace caché redirigeraient vers un autre site.
+const target = next && /^\/(?![\/\\])/.test(next) && !/[\\\s]/.test(next) ? next : "/dashboard";
 let social = []; // connexions sociales configurées sur le serveur
 
 api("/api/auth/me").then(() => location.replace(target)).catch(() => {});

@@ -11,6 +11,8 @@ const row = (main, sub, actions) => `
   <div class="admin-row"><div class="admin-main">${main}<div class="muted small">${sub}</div></div><div class="admin-actions">${actions}</div></div>`;
 
 const me = await api("/api/auth/me").catch(() => ({}));
+// Page réservée : sans droits d'administration, on ne montre même pas l'interface (les données restent protégées par l'API).
+if (!me.isAdmin) { location.replace(me.id ? "/dashboard" : "/connexion?next=%2Fadmin"); await new Promise(() => {}); }
 
 const views = {
   async reels(q) {
