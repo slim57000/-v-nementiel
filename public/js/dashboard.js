@@ -124,13 +124,15 @@ function renderStories() {
   const far = rest.filter((e) => !isLive(e) && !near.has(e.slug));
   const pub = far.filter((e) => !isPriv(e)).sort(order), priv = far.filter(isPriv).sort(order);
   const part = partSet();
-  // Les ronds montrent toujours tout (participations et amis d'abord), quel que soit l'onglet Amis / Pour vous / Tous.
   const upcoming = [...rest.filter(isLive),
     ...rest.filter((e) => !isLive(e) && near.has(e.slug) && part.has(e.slug)).sort(order), ...rest.filter((e) => !isLive(e) && near.has(e.slug) && !part.has(e.slug)).sort(order)];
   while (pub.length || priv.length) { if (pub.length) upcoming.push(pub.shift()); if (priv.length) upcoming.push(priv.shift()); }
+  // Les ronds suivent l'onglet : Amis = mes événements, ceux de mes amis et où je participe ; Tous = tout par date.
+  const shown = scope === "friends" ? upcoming.filter((e) => near.has(e.slug))
+    : scope === "world" ? [...rest.filter(isLive), ...rest.filter((e) => !isLive(e)).sort(order)] : upcoming;
   $("#stories").innerHTML = `
     <a class="story new" href="/edit" data-create><div class="story-img">+</div><span>Créer</span></a>
-    ${upcoming.map((ev) => {
+    ${shown.map((ev) => {
       const badge = dayBadge(ev.date, true);
       const live = isLive(ev);
       if (!ev.slug) return `<a class="story" href="#" data-invite-only><div class="story-img" ${liveAttrs(ev)}><span class="story-badge">${badge}</span></div>
