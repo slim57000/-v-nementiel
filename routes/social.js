@@ -11,7 +11,7 @@ import {
   findEventMessage, deleteMessage, addReport, listReports, saveEvent, touchPresence,
 } from "../lib/store.js";
 import { guestAuthor } from "../lib/guest.js";
-import { signToken } from "../lib/session.js";
+import { signToken, readToken } from "../lib/session.js";
 import { getSetting, setSetting, addEventGuest } from "../lib/store.js";
 import { rejectAbuse } from "../lib/moderation.js";
 import { rsvpMail, guestbookMail } from "../lib/confirmations.js";
@@ -40,6 +40,8 @@ function rememberGuest(eventId, author) {
 router.use(async (req, res, next) => {
   const event = await findEventBySlug(req.params.slug);
   if (!event || event.suspended) return res.status(404).json({ error: "Événement introuvable." });
+  // Fichier agenda ouvert hors de l'appli (fenêtre Safari sans cookies) : jeton signé propre à cet événement.
+  if (req.path === "/calendar.ics" && readToken(req.query.t)?.cal === event.id) { req.event = event; return next(); }
   if (!(await hasAccess(req, event))) return res.status(403).json({ error: "Accès réservé aux invités." });
   req.event = event;
   req.author = guestAuthor(req, res);

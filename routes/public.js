@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { publicView } from "../lib/events.js";
 import { listRecentPhotos, getSetting as readSetting, setSetting as writeSetting, dataVersion, listHistoryIds, listPendingIds, listUnlistedIds, listAllUpcoming, findEventsByIds, withVisibility, findEventBySlug, findEventByAccessCode, listPublicUpcoming, countViewers, addHistory,  clearLimit, findInvite, saveInvite, getSetting } from "../lib/store.js";
-import { setSigned, getSigned, codeFingerprint, readToken } from "../lib/session.js";
+import { setSigned, getSigned, codeFingerprint, readToken, signToken } from "../lib/session.js";
 import { currentOrganizer, isAdmin } from "./auth.js";
 import { listUserReels } from "./reels.js";
 import { camerasWithLive } from "../lib/livekit.js";
@@ -255,7 +255,10 @@ export async function eventPayload(req, slug) {
     camerasWithLive(event.cameras),
   ]);
   const view = publicView(withVisibility(event, unlisted));
-  return { locked: false, isOwner, isAdmin: Boolean(me && !isOwner && await isAdmin(me).catch(() => false)), loggedIn: Boolean(me), ...view, cameras, id: event.id, premium, replayDays: replayDays(premium), replayDeleted: Boolean(replayDeleted), replayOnline: !replayHidden, program: program || null, pot: pot || null, reactions: reactions || {} };
+  // « Ajouter à l'agenda » dans l'appli : le .ics s'ouvre dans une fenêtre Safari, sans les cookies de l'appli.
+  // Pour un événement privé, un jeton signé (60 jours, ce seul fichier) remplace le code d'accès.
+  const calToken = event.visibility !== "public" ? signToken({ cal: event.id }, 60 * 864e5) : undefined;
+  return { locked: false, calToken, isOwner, isAdmin: Boolean(me && !isOwner && await isAdmin(me).catch(() => false)), loggedIn: Boolean(me), ...view, cameras, id: event.id, premium, replayDays: replayDays(premium), replayDeleted: Boolean(replayDeleted), replayOnline: !replayHidden, program: program || null, pot: pot || null, reactions: reactions || {} };
 }
 router.get("/:slug", async (req, res) => {
   const t0 = Date.now();
