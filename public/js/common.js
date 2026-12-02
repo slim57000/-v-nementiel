@@ -864,7 +864,7 @@ export function cookieBanner() {
   document.getElementById("cookie-banner")?.remove();
   document.body.insertAdjacentHTML("beforeend", `
     <div class="cookie-banner" id="cookie-banner" role="dialog" aria-label="Cookies">
-      <p><b>🍪 Cookies</b> — Nous utilisons des cookies indispensables au fonctionnement du site (connexion, accès aux événements privés) et, avec votre accord, des cookies de mesure d'audience et de publicité (Google, Meta). <a href="/confidentialite#cookies">En savoir plus</a></p>
+      <p><b>🍪 Cookies</b> — Nous utilisons des cookies indispensables au fonctionnement du site (connexion, accès aux événements privés) et, avec votre accord, des cookies de mesure d'audience et de publicité (Google, Meta). <a href="/confidentialite#cookies">En savoir plus sur les cookies</a></p>
       <div class="row"><button class="btn btn-ghost btn-sm" data-consent="refused">Refuser</button><button class="btn btn-sm" data-consent="accepted">Accepter</button></div>
     </div>`);
   document.getElementById("cookie-banner").addEventListener("click", (e) => {

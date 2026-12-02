@@ -17,7 +17,7 @@ import { loadSeo, applySeo } from "./lib/seo.js";
 import { LANDINGS, renderLanding, landingLinks } from "./lib/landings.js";
 import express from "express";
 import QRCode from "qrcode";
-import { readFileSync, readdirSync, existsSync, watch, statSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, watch, statSync, mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -30,13 +30,15 @@ import socialRoutes from "./routes/social.js";
 import cameramanRoutes from "./routes/cameraman.js";
 import adminRoutes from "./routes/admin.js";
 import meRoutes from "./routes/me.js";
-import { getSetting, setSetting, listEventsOnDate, findOrganizer, listPublicUpcoming, listUnlistedIds, listPendingIds, listPhotos } from "./lib/store.js";
+import { getSetting, setSetting, listEventsOnDate, findOrganizer, listPublicUpcoming, listUnlistedIds, listPendingIds, listPhotos, searchEvents, findOrganizerByEmail } from "./lib/store.js";
 import { EMAIL_ENABLED, sendEmail } from "./lib/email.js";
 import { eventLang } from "./lib/invites.js";
 import { UPLOAD_DIR } from "./lib/uploads.js";
 import { mediaJson, serveMedia, localMedia } from "./lib/media-cache.js";
 import { findEventBySlug } from "./lib/store.js";
-import { SEO_LANGS, localize, withAlternates, sitemapEntries } from "./lib/seo-i18n.js";
+import { SEO_LANGS, localize, withAlternates, sitemapEntries, urlFor } from "./lib/seo-i18n.js";
+import { indexNowKey, submitUrls } from "./lib/indexnow.js";
+import { DEMO_EMAIL } from "./lib/demo.js";
 import { ogCard, ogVersion, OG_ENABLED } from "./lib/og-card.js";
 import { ON_VERCEL, missingConfig } from "./lib/config.js";
 
@@ -428,20 +430,46 @@ app.get("/e/:slug", async (req, res) => {
     const payload = await eventPayload(req, req.params.slug).then((p) => translateNames(p, reqLangFull(req))).catch(() => null);
     if (payload) data = `<script>window.__evdata=${localMedia(JSON.stringify(payload)).replace(/</g, "\\u003c")}</script>`;
   }
-  res.status(event ? 200 : 404).set("Cache-Control", "no-store").type("html").send(eventTemplate.replace("<!--META-->", localMedia(meta, `${base}/media/`) + data));
+  // Nom de l'événement déjà dans le titre principal (h1) : lisible par les moteurs sans exécuter le JavaScript.
+  const page = event ? eventTemplate.replace('<h1 id="name" class="sr-only"></h1>', `<h1 id="name" class="sr-only">${escapeHtml(event.name)}</h1>`) : eventTemplate;
+  res.status(event ? 200 : 404).set("Cache-Control", "no-store").type("html").send(page.replace("<!--META-->", localMedia(meta, `${base}/media/`) + data));
 });
 
-// Plan du site pour Google : pages publiques et événements publics à venir.
+// Pages publiques (plan du site et IndexNow) : accueil et pages Google en 15 langues, pages d'information,
+// événements publics (à venir et de l'année écoulée ; hors démonstration, non répertoriés et en attente de validation).
+const SEO_CONTENT_DATE = "2026-12-02"; // dernière mise à jour du contenu des pages Google (à changer avec le contenu)
+const INFO_PAGES = ["/decouvrir", "/contact", "/connexion", "/mentions-legales", "/cgu", "/confidentialite", "/securite-enfants"];
+async function publicEvents() {
+  const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const [upcoming, all, hidden, pending, demo] = await Promise.all([listPublicUpcoming(500).catch(() => []), searchEvents("", 100000).catch(() => []),
+    listUnlistedIds().catch(() => new Set()), listPendingIds().catch(() => new Set()), findOrganizerByEmail(DEMO_EMAIL).catch(() => null)]);
+  const seen = new Set();
+  return [...upcoming, ...all.filter((e) => e?.date >= since)].filter((e) => e && !seen.has(e.id) && seen.add(e.id) && e.visibility === "public"
+    && !e.suspended && !e.archived && !hidden.has(e.id) && !pending.has(e.id) && (!demo || String(e.organizerId) !== String(demo.id))).slice(0, 5000);
+}
 app.get("/sitemap.xml", async (req, res) => {
   const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
-  const events = await listPublicUpcoming(50).catch(() => []);
+  const events = await publicEvents();
   const today = new Date().toISOString().slice(0, 10);
-  const urls = [sitemapEntries(base, "/"), ...Object.keys(LANDINGS).map((s) => sitemapEntries(base, `/${s}`)),
-    ...["/decouvrir", "/contact", "/connexion", "/mentions-legales", "/cgu", "/confidentialite", "/securite-enfants"].map((p) => `<url><loc>${base}${p}</loc><lastmod>${today}</lastmod></url>`)]
+  const urls = [sitemapEntries(base, "/", SEO_CONTENT_DATE), ...Object.keys(LANDINGS).map((s) => sitemapEntries(base, `/${s}`, SEO_CONTENT_DATE)),
+    ...INFO_PAGES.map((p) => `<url><loc>${base}${p}</loc><lastmod>${p === "/decouvrir" ? today : SEO_CONTENT_DATE}</lastmod></url>`)]
     .concat(events.map((e) => `<url><loc>${base}/e/${encodeURIComponent(e.slug)}</loc><lastmod>${String(e.updatedAt || e.createdAt || "").slice(0, 10) || e.date}</lastmod></url>`));
   res.type("application/xml").set("Cache-Control", "public, max-age=3600")
     .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>`);
 });
+
+// IndexNow : clé du site, puis envoi des pages publiques aux moteurs (10 min après le démarrage, puis chaque jour).
+app.get(/^\/([a-f0-9]{32})\.txt$/, async (req, res, next) => (req.params[0] === await indexNowKey() ? res.type("text/plain").send(req.params[0]) : next()));
+if (process.env.PUBLIC_URL && !/localhost|127\.0\.0\.1/.test(SITE_URL) && process.env.INDEXNOW !== "0") {
+  const pingEngines = async () => {
+    const paths = ["/", ...Object.keys(LANDINGS).map((s) => `/${s}`)];
+    const urls = [...paths.flatMap((p) => ["fr", ...SEO_LANGS].map((l) => urlFor(SITE_URL, l, p))), ...INFO_PAGES.map((p) => SITE_URL + p),
+      ...(await publicEvents()).map((e) => `${SITE_URL}/e/${encodeURIComponent(e.slug)}`)];
+    console.log("IndexNow :", await submitUrls(SITE_URL, urls).catch((err) => err.message), `(${urls.length} pages)`);
+  };
+  setTimeout(pingEngines, 10 * 60_000);
+  setInterval(pingEngines, 24 * 3600_000);
+}
 
 // Erreurs JavaScript des navigateurs (limitées) : transmises au suivi des erreurs.
 app.post("/api/client-error", async (req, res) => {
@@ -470,29 +498,60 @@ if (!ON_VERCEL) {
   // Page Réglages : même page que le profil, affichée en mode « réglages ».
   app.get("/reglages", (req, res) => res.set("Cache-Control", "no-cache").type("html").send(versionedPage(`${PUBLIC_DIR}/profil.html`)));
   // Pages Google (mariage en direct, faire-part en ligne…), rendues côté serveur.
+  // Adresse unique par page (sinon Google voit des doublons) : « /page/ » et « /page.html » → « /page ».
+  const qs = (req) => req.originalUrl.slice(req.path.length);
   app.get("/:landing", (req, res, next) => {
     const slug = req.params.landing;
     if (!Object.hasOwn(LANDINGS, slug)) return next();
+    if (req.path.endsWith("/")) return res.redirect(301, `/${slug}${qs(req)}`);
     const key = `landing:${slug}`;
     if (!pageCache.has(key)) pageCache.set(key, versionHtml(renderLanding(slug, SITE_URL)));
     res.set("Cache-Control", "no-cache").type("html").send(withAlternates(applySeo(pageCache.get(key), `/${slug}`), SITE_URL, `/${slug}`));
   });
   // Versions traduites de l'accueil et des pages Google : /en/, /es/mariage-en-direct… (référencement par langue).
-  const langCache = new Map();
+  // Traductions gardées en mémoire et sur disque (DATA_DIR/seo) : prêtes dès le redémarrage, sans retraduire.
+  const langCache = new Map(), langPending = new Map();
+  const SEO_DIR = `${process.env.DATA_DIR || "./data"}/seo`;
+  const langPaths = () => ["/", ...Object.keys(LANDINGS).map((x) => `/${x}`)];
+  function buildLang(lang, path) {
+    const key = `${lang}:${path}`;
+    if (langCache.has(key)) return Promise.resolve(langCache.get(key));
+    if (!langPending.has(key)) {
+      const slug = path === "/" ? "" : path.slice(1);
+      const src = applySeo(slug ? versionHtml(renderLanding(slug, SITE_URL)) : withCanonical(versionedPage(`${PUBLIC_DIR}/index.html`), "/"), path);
+      const file = `${SEO_DIR}/${lang}_${slug || "index"}_${createHash("sha1").update(src).digest("hex").slice(0, 12)}.html`;
+      const job = (async () => {
+        if (existsSync(file)) return readFileSync(file, "utf8");
+        const html = await localize(src, lang, path, SITE_URL, Boolean(slug), langPaths().slice(1)).catch(() => null);
+        if (html) { try { mkdirSync(SEO_DIR, { recursive: true }); writeFileSync(file, html); } catch { /* disque plein : mémoire seule */ } }
+        return html;
+      })();
+      langPending.set(key, job.then((html) => { if (html) langCache.set(key, html); return html; }).finally(() => langPending.delete(key)));
+    }
+    return langPending.get(key);
+  }
   app.get(new RegExp(`^/(${SEO_LANGS.join("|")})(?:/([\\w-]+))?/?$`), async (req, res, next) => {
     const [lang, slug] = [req.params[0], req.params[1]];
     if (slug && !Object.hasOwn(LANDINGS, slug)) return next();
+    // Adresse unique : « /en/ » pour l'accueil, « /en/page » (sans barre finale) pour les autres.
+    if (slug ? req.path.endsWith("/") : !req.path.endsWith("/")) return res.redirect(301, `/${lang}/${slug || ""}${qs(req)}`);
     const path = slug ? `/${slug}` : "/";
-    const key = `${lang}:${path}`;
-    if (!langCache.has(key)) {
-      const src = applySeo(slug ? versionHtml(renderLanding(slug, SITE_URL)) : withCanonical(versionedPage(`${PUBLIC_DIR}/index.html`), "/"), path);
-      const html = await localize(src, lang, path, SITE_URL, Boolean(slug), Object.keys(LANDINGS).map((x) => `/${x}`)).catch(() => null);
-      if (!html) return res.redirect(302, path); // traduction indisponible pour l'instant : version française
-      langCache.set(key, html);
+    // Traduction pas encore prête : 8 s d'attente au plus (elle continue en arrière-plan pour la visite suivante).
+    const html = await Promise.race([buildLang(lang, path), new Promise((r) => setTimeout(() => r(null), 8000))]);
+    if (!html) {
+      // Moteurs de recherche : « revenez dans 2 minutes », plutôt qu'une page française à l'adresse d'une version traduite.
+      if (/bot|crawl|spider|slurp|bingpreview|yandex|baidu|duckduck/i.test(req.get("user-agent") || "")) return res.status(503).set("Retry-After", "120").type("text/plain").send("Traduction en préparation.");
+      return res.redirect(302, path); // visiteur : version française en attendant
     }
-    res.set("Cache-Control", "no-cache").type("html").send(langCache.get(key));
+    res.set("Cache-Control", "no-cache").type("html").send(html);
   });
+  // Après chaque démarrage : toutes les versions traduites préparées une à une (les moteurs ne tombent jamais sur une page lente).
+  if (process.env.SEO_WARMUP !== "0") setTimeout(async () => {
+    for (const path of langPaths()) for (const lang of SEO_LANGS) { await buildLang(lang, path).catch(() => null); await new Promise((r) => setTimeout(r, 200)); }
+    console.log(`Pages traduites prêtes : ${langCache.size}/${langPaths().length * SEO_LANGS.length}`);
+  }, 15_000);
   app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
+    if (req.path.endsWith(".html") || req.path === "/index") return res.redirect(301, `${/^\/index(\.html)?$/.test(req.path) ? "/" : req.path.slice(0, -5)}${qs(req)}`);
     // Déjà connecté : la page d'accueil publique mène directement à l'accueil du compte (sauf « /?accueil »).
     if (req.path === "/" && getSigned(req, "org") && !("accueil" in req.query)) return res.redirect(302, "/dashboard");
     const name = req.path === "/" ? "index" : req.path.slice(1).replace(/\.html$/, "");

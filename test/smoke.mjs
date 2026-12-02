@@ -9,7 +9,7 @@ const PORT = 3999, B = `http://localhost:${PORT}`;
 // Clés LiveKit factices : elles suffisent à activer le direct depuis le téléphone (aucun appel réseau
 // n'est fait — le serveur se contente de signer un jeton), ce qui permet de tester le multicaméra.
 const server = spawn(process.execPath, ["--no-warnings", "server.js"], {
-  env: { ...process.env, PORT, DATA_DIR: mkdtempSync(`${tmpdir()}/em-`), DEMO_EVENTS: "on",
+  env: { ...process.env, PORT, DATA_DIR: mkdtempSync(`${tmpdir()}/em-`), DEMO_EVENTS: "on", SEO_WARMUP: "0",
          LIVEKIT_URL: "wss://test.livekit.cloud", LIVEKIT_API_KEY: "test-key", LIVEKIT_API_SECRET: "test-secret" },
   stdio: "inherit",
 });
