@@ -1,5 +1,5 @@
 // Rendu du faire-part selon le style choisi (classique, élégant, fleuri, moderne).
-import { esc, formatDate, EN } from "./common.js";
+import { esc, formatDate, EN, fit } from "./common.js";
 import { lang, t, tr } from "./i18n.js";
 
 // Textes préenregistrés par type d'événement : [accroche, texte]. Le premier est proposé par défaut (le texte « en petit comité / en direct » est réservé au faire-part du live, et proposé en dernier).
@@ -120,11 +120,11 @@ export function renderInvite(container, event, invite, style, photoUrl) {
   const when = event.date && event.time ? formatDate(event.date, event.time) : "";
   container.className = `invite ${style}`;
   container.innerHTML = `
-    ${style === "moderne" && photoUrl ? `<img class="invite-photo" src="${esc(photoUrl)}" alt="">` : ""}
+    ${style === "moderne" && photoUrl ? `<img class="invite-photo" src="${esc(fit(photoUrl, 480))}" alt="">` : ""}
     <div class="invite-kicker">${esc(invite.kicker)}</div>
-    ${style === "classique" && photoUrl ? `<img class="invite-photo" src="${esc(photoUrl)}" alt="">` : ""}
+    ${style === "classique" && photoUrl ? `<img class="invite-photo" src="${esc(fit(photoUrl, 480))}" alt="">` : ""}
     <h2 class="invite-title">${esc(invite.title || event.name)}</h2>
-    ${(style === "elegant" || style === "fleuri") && photoUrl ? `<img class="invite-photo" src="${esc(photoUrl)}" alt="">` : ""}
+    ${(style === "elegant" || style === "fleuri") && photoUrl ? `<img class="invite-photo" src="${esc(fit(photoUrl, 480))}" alt="">` : ""}
     <hr>
     <p class="invite-text">${esc(invite.text)}</p>
     ${when ? `<div class="invite-when">${esc(when)}</div>` : ""}

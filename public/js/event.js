@@ -1,5 +1,5 @@
 // Page publique d'un événement : faire-part, compte à rebours, stories, réponses, livre d'or, cagnotte.
-import { enablePush, pushState, api, $, esc, copy, shareSheet, formatDate, eventUrl, viewPhoto, pickAndUploadPhoto, contentMenu, isHidden, isVideo, liveState, EVENT_TYPES, openStories, toast, EN, guestName, LOCALE, placeholderCover, tabbar, createSheet, openPot, coverOf, goLogin, calendarHref } from "./common.js";
+import { enablePush, pushState, api, $, esc, copy, shareSheet, formatDate, eventUrl, viewPhoto, pickAndUploadPhoto, contentMenu, isHidden, isVideo, liveState, EVENT_TYPES, openStories, toast, EN, guestName, LOCALE, placeholderCover, tabbar, createSheet, openPot, coverOf, goLogin, calendarHref , fit } from "./common.js";
 import { renderInvite, invitePhotoUrl, liveCard } from "./invitation.js";
 import { t as tr } from "./i18n.js";
 import { initGuestbook } from "./guestbook.js";
@@ -189,7 +189,7 @@ const SUBTITLES = {
 async function renderStories(ev) {
   const loggedIn = ev.isOwner || (await api("/api/auth/me").then(() => true, () => false));
   if (!loggedIn) {
-    const first = ev.cover ? `<div class="story-circle"><div style="background-image:url('${esc(ev.cover)}')"></div></div>` : "";
+    const first = ev.cover ? `<div class="story-circle"><div style="background-image:url('${esc(fit(ev.cover, 80))}')"></div></div>` : "";
     const teasers = [1, 2, 3, 4].slice(ev.cover ? 1 : 0)
       .map(() => `<div class="story-circle teaser"><div style="background-image:url('${placeholderCover(ev.type)}')">🔒</div></div>`).join("");
     $("#stories-row").innerHTML = first + teasers;
@@ -272,7 +272,7 @@ function visitorHero(ev) {
   const title = ev.invite?.title || ev.name;
   const kicker = ev.invite?.kicker || EVENT_TYPES[ev.type]?.label || "";
   document.querySelector(".invite-top").insertAdjacentHTML("beforebegin", `<section class="ev-hero" id="ev-hero">
-    <div class="ev-hero-bg" style="background-image:url('${esc(invitePhotoUrl(ev.invite, ev.cover) || coverOf(ev))}')"></div>
+    <div class="ev-hero-bg" style="background-image:url('${esc(fit(invitePhotoUrl(ev.invite, ev.cover) || coverOf(ev), 480))}')"></div>
     <div class="ev-hero-in">
       ${kicker ? `<span class="ev-hero-kicker">${esc(kicker)}</span>` : ""}
       <h1>${esc(title)}</h1>

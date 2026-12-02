@@ -1,5 +1,5 @@
 // Accueil connecté : ronds des stories, onglets Pour vous / En direct / À venir, cartes des événements.
-import { api, $, esc, copy, shareSheet, toast, eventUrl, formatDate, dayBadge, tabbar, goLogin, EVENT_TYPES, publicCard, coverOf, openStories, liveAttrs, createSheet, syncFavs, LOCALE, loadInspirations, openByCode, autoRefresh } from "./common.js";
+import { api, $, esc, copy, shareSheet, toast, eventUrl, formatDate, dayBadge, tabbar, goLogin, EVENT_TYPES, publicCard, coverOf, openStories, liveAttrs, createSheet, syncFavs, LOCALE, loadInspirations, openByCode, autoRefresh , fit } from "./common.js";
 import { t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { inAppView } from "./native.js";
@@ -153,7 +153,7 @@ function card(ev) {
   return `
   <article class="ev-card event-item" data-slug="${esc(ev.slug)}">
     <div class="ev-head">
-      <div class="ev-avatar" ${bg(coverOf(ev))}></div>
+      <div class="ev-avatar" ${bg(fit(coverOf(ev), 64))}></div>
       <div><h3>${esc(ev.name)}</h3><div class="muted">${type.label} · ${esc(ev.location)}</div>
         ${ev.reports ? `<a class="report-badge" href="/e/${esc(ev.slug)}">⚠️ ${ev.reports} signalement${ev.reports > 1 ? "s" : ""}</a>` : ""}</div>
       ${isLive(ev) ? '<span class="live-tag" style="margin-left:auto">LIVE</span>' : `<span class="badge ${(VIS[ev.visibility] || VIS.public)[1]}">${(VIS[ev.visibility] || VIS.public)[0]}</span>`}

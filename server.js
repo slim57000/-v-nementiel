@@ -21,6 +21,7 @@ import { readFileSync, readdirSync, existsSync, watch, statSync, mkdirSync, writ
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { resolve as resolvePath } from "node:path";
 import authRoutes, { currentOrganizer, alertAdmins } from "./routes/auth.js";
 import eventRoutes from "./routes/events.js";
 import reelRoutes from "./routes/reels.js";
@@ -493,6 +494,24 @@ app.use((err, req, res, next) => {
 
 // En local uniquement : sur Vercel, public/ est servi par le CDN et api/index.js reçoit le reste (vercel.json).
 if (!ON_VERCEL) {
+  // Photos envoyées en version réduite (480, 960 ou 1440 px de large, WebP) : pages bien plus rapides sur mobile.
+  // Créées à la première demande, puis gardées sur disque (UPLOAD_DIR/w/<largeur>/) ; l'original reste intact.
+  const sizing = new Map(), sharpLib = import("sharp").then((m) => m.default).catch(() => null);
+  app.get(/^\/uploads\/w(480|960|1440)\/([a-f0-9]{16,32})\.(jpe?g|png|webp)$/i, async (req, res) => {
+    const [w, id, ext] = [Number(req.params[0]), req.params[1], req.params[2]];
+    const src = `${UPLOAD_DIR}/${id}.${ext}`, out = `${UPLOAD_DIR}/w/${w}/${id}.webp`;
+    try {
+      if (!existsSync(out)) {
+        const sharp = await sharpLib;
+        if (!existsSync(src)) return res.status(404).end();
+        if (!sharp) return res.redirect(302, `/uploads/${id}.${ext}`);
+        if (!sizing.has(out)) sizing.set(out, sharp(src, { failOn: "none" }).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer()
+          .then((buf) => { mkdirSync(`${UPLOAD_DIR}/w/${w}`, { recursive: true }); writeFileSync(out, buf); }).finally(() => sizing.delete(out)));
+        await sizing.get(out);
+      }
+      res.set("Cache-Control", "public, max-age=2592000, immutable").type("image/webp").sendFile(resolvePath(out));
+    } catch { res.redirect(302, `/uploads/${id}.${ext}`); }
+  });
   app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "30d", immutable: true }));
   // Pages HTML : servies avec les versions automatiques des scripts, toujours revalidées.
   // Page Réglages : même page que le profil, affichée en mode « réglages ».
@@ -522,7 +541,7 @@ if (!ON_VERCEL) {
       const file = `${SEO_DIR}/${lang}_${slug || "index"}_${createHash("sha1").update(src).digest("hex").slice(0, 12)}.html`;
       const job = (async () => {
         if (existsSync(file)) return readFileSync(file, "utf8");
-        const html = await localize(src, lang, path, SITE_URL, Boolean(slug), langPaths().slice(1)).catch(() => null);
+        const html = await localize(src, lang, path, SITE_URL, true, langPaths().slice(1)).catch(() => null); // tout le texte traduit, accueil compris (moteurs sans JavaScript)
         if (html) { try { mkdirSync(SEO_DIR, { recursive: true }); writeFileSync(file, html); } catch { /* disque plein : mémoire seule */ } }
         return html;
       })();

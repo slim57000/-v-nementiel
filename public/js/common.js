@@ -178,6 +178,13 @@ export const placeholderCover = (type) => {
 };
 // Événement sans photo : le visuel MaFeliza de son type (et non une photo d'inconnus).
 export const coverOf = (ev) => ev.cover || placeholderCover(ev.type);
+// Photo envoyée, en version réduite adaptée à sa taille d'affichage (cssWidth en pixels CSS) et à l'écran :
+// /uploads/abc.jpg → /uploads/w960/abc.jpg (WebP créé par le serveur). Autres adresses inchangées.
+export function fit(url, cssWidth) {
+  if (typeof url !== "string" || !/^\/uploads\/[a-f0-9]{16,32}\.(jpe?g|png|webp)$/i.test(url)) return url;
+  const need = cssWidth * Math.min(window.devicePixelRatio || 1, 3);
+  return url.replace("/uploads/", `/uploads/w${[480, 960, 1440].find((w) => w >= need) || 1440}/`);
+}
 // Transforme un lien YouTube / Twitch en adresse de lecteur intégrable (null si non reconnu).
 export function embedUrl(url, slug = new URLSearchParams(location.search).get("e")) {
   // Caméra « téléphone » (LiveKit) : lecteur MaFeliza.
@@ -327,7 +334,7 @@ export function createSheet(e) {
     if (mine.length === 1) return publish(mine[0].slug);
     $("#create-body").innerHTML = `<p class="muted" style="margin:0">Sur quel événement ?</p>` + mine.map((ev) =>
       `<button type="button" class="notif fav-row" data-slug="${esc(ev.slug)}" style="border:0;text-align:left;font:inherit;cursor:pointer">
-        <span class="fav-thumb" style="background-image:url('${esc(coverOf(ev))}')"></span>
+        <span class="fav-thumb" style="background-image:url('${esc(fit(coverOf(ev), 80))}')"></span>
         <span><b>${esc(ev.name)}</b><small class="muted">${esc(formatDate(ev.date, ev.time))}</small></span></button>`).join("");
     $("#create-body").addEventListener("click", (ev) => { const b = ev.target.closest("[data-slug]"); if (b) publish(b.dataset.slug); });
   });
@@ -539,7 +546,7 @@ export async function openFavs() {
   const favs = await api("/api/me/favorites").catch(() => []);
   // Favori sans accès (privé / sur invitation) : pas d'ouverture de la page, seulement le message qui explique comment entrer.
   const rows = favs.map((ev) => `<a class="notif fav-row" href="${ev.slug && !ev.locked ? esc(eventUrl(ev.slug)) : "#"}" ${!ev.locked && ev.slug ? "" : ev.visibility === "private" ? "data-private-only" : "data-invite-only"}>
-    <span class="fav-thumb" style="background-image:url('${esc(coverOf(ev))}')"></span>
+    <span class="fav-thumb" style="background-image:url('${esc(fit(coverOf(ev), 80))}')"></span>
     <span><b>${esc(ev.name)}</b><small class="muted">${esc(formatDate(ev.date, ev.time))}</small></span></a>`).join("");
   document.body.insertAdjacentHTML("beforeend", `<div class="sheet" id="fav-sheet" role="dialog" aria-modal="true">
     <div class="card"><h2 style="margin-top:0;text-align:center">❤️ Mes favoris</h2>
@@ -1141,7 +1148,7 @@ export function openStories(items, { start = 0, title = "", onDelete, slug = "" 
 // --- Cartes des lives : image tirée du direct en cours + aperçu en restant appuyé ---
 // Fond : dernière image du direct (renouvelée chaque minute) par-dessus la couverture, qui reste visible si l'image manque.
 export function liveAttrs(ev) {
-  const cover = coverOf(ev);
+  const cover = fit(coverOf(ev), 420);
   const cam = isLiveNow(ev) ? ev.cameras[0]?.url : null;
   // Vidéo de démonstration : on garde la photo de l'événement (sa miniature n'a rien à voir avec l'événement).
   const demo = cam?.includes("aqz-KE-bpKQ");
