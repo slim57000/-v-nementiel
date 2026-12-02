@@ -13,7 +13,7 @@ import { FACEBOOK_ENABLED } from "./lib/facebook.js";
 import { APPLE_ENABLED } from "./lib/apple.js";
 import { recordHit, ping, onlineOn } from "./lib/analytics.js";
 import { getSigned } from "./lib/session.js";
-import { loadSeo, applySeo } from "./lib/seo.js";
+import { migrateSeo, applySeo } from "./lib/seo.js";
 import { LANDINGS, renderLanding, landingLinks } from "./lib/landings.js";
 import express from "express";
 import QRCode from "qrcode";
@@ -333,7 +333,7 @@ const versionedPage = (file) => pageCache.get(file) ?? pageCache.set(file, versi
 let eventTemplate = versionHtml(readFileSync(new URL("./public/event.html", import.meta.url), "utf8"));
 // Mise à jour du site (git pull) sans redémarrage : pages, scripts et styles modifiés sont rechargés tout seuls.
 // (Le code du serveur lui-même, dans routes/ et lib/, demande toujours un redémarrage.)
-loadSeo().catch(() => {});
+migrateSeo().catch(() => {}); // textes Google (avec la correction de décembre 2026, appliquée une fois)
 let reloadTimer = null;
 function reloadPublic() {
   try {
